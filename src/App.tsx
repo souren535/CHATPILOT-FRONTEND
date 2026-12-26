@@ -2,38 +2,45 @@ import { useEffect, useState } from "react";
 import MainLayout from "./components/layout/MainLayout";
 import WelcomeScreen from "./components/chat/WelcomeScreen";
 import ChatInput from "./components/chat/ChatInput";
-import ChatMessages from "./components/chat/ChatMessages";
 import McpActivity from "./components/chat/McpActivity";
 import {useAuth} from "../store/authStore"
+import { useChat } from "../store/chatStore";
+import MessageList from "./components/chat/MessageList";
 function App() {
+
   const [activePage, setActivePage] = useState("chat");
   const [prompt, setPrompt] = useState("");
-  const [sentPrompt, setSentPrompt] = useState("");
   const [model, setModel] = useState("LUMIQ 1.0");
-  const [activeConversationId, setActiveConversationId] = useState<string | null>(null);
-  const restore = useAuth((state) => state.restore)
-  const user = useAuth((state) => state.user)
+  const restore = useAuth((state) => state.restore);
+  const user = useAuth((state) => state.user);
+  const { messages, activeId, sending, error, send } = useChat();
+
+
   useEffect(()=> {
-    void restore()
-  }, [restore])
+    void restore();
+  }, [restore]);
+
   const submit = () => {
-    if (!prompt.trim()) return;
     // Keep a guest's draft, but don't start a conversation until auth succeeds.
-    if (!user) return;
-    setActiveConversationId((currentId) => currentId ?? crypto.randomUUID());
-    setSentPrompt(prompt.trim());
+    if (!prompt.trim() || !user || sending) return;
+    void send(prompt.trim());
     setPrompt("");
   };
 
-  return <MainLayout activePage={activePage} setActivePage={setActivePage}>
-    {sentPrompt ? <div className="mx-auto flex h-full w-full max-w-3xl flex-col justify-end px-6 pb-8">
-      <ChatMessages message={sentPrompt} />
-      <McpActivity conversationId={activeConversationId} />
-      <ChatInput prompt={prompt} setPrompt={setPrompt} submit={submit} model={model} setModel={setModel} />
+  const  input = <ChatInput prompt={prompt} setPrompt={setPrompt} submit={submit} model={model} setModel={setModel}/>;
+
+ return <MainLayout activePage={activePage} setActivePage={setActivePage}>
+    {messages.length ? <div className="mx-auto flex h-full w-full max-w-3xl flex-col px-6 pb-8">
+      <div className="min-h-0 flex-1 overflow-y-auto pt-6">
+        <MessageList messages={messages} />
+        {!sending && <McpActivity key={activeId} conversationId={activeId} />}
+      </div>
+      {error && <p className="pb-2 text-sm text-red-600">{error}</p>}
+      {input}
     </div> : <div className="mx-auto flex h-full w-full max-w-[1000px] flex-col justify-center px-6 pb-8 pt-10">
       <WelcomeScreen />
-      <ChatInput prompt={prompt} setPrompt={setPrompt} submit={submit} model={model} setModel={setModel} />
-
+      {error && <p className="pb-2 text-sm text-red-600">{error}</p>}
+      {input}
     </div>}
   </MainLayout>;
 }

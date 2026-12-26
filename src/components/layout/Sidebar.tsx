@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { CircleHelp, FolderPlus, MessageCircle, PanelLeftClose, PanelLeftOpen, Plug, Search, Settings, X } from "lucide-react";
+import { useChat } from "../../../store/chatStore";
 
 interface SidebarProps {
   activePage: string;
@@ -13,14 +14,8 @@ const sidebarItems = [
   { id: "plugins", label: "MCP servers", icon: Plug },
 ];
 
-// Demo chat titles rendered in the Chat History sidebar panel.
-const historyGroups = [
-  { label: "TODAY", items: ["New chat", "Generate a new insight summary...", "Build predictive model for user d..."] },
-  { label: "YESTERDAY", items: ["AI summary: Neural Labs meetin...", "Draft automated report for Q4 a...", "Enhance chatbot tone with adap..."] },
-  { label: "PREVIOUS 7 DAYS", items: ["Create performance visualization...", "Optimize UI text for futuristic the...", "Auto-generate project timeline f...", "Review neural response accurac...", "UX feedback integration — Phas..."] },
-];
-
 export default function Sidebar({ activePage, setActivePage }: SidebarProps) {
+  const { conversation, activeId, openConversation, newChat } = useChat();
   const [isExpanded, setIsExpanded] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
@@ -52,12 +47,12 @@ export default function Sidebar({ activePage, setActivePage }: SidebarProps) {
       {mobileOpen && <button className="sidebar-mobile-backdrop" aria-label="Close sidebar" onClick={() => setMobileOpen(false)} />}
       <aside className={`history-panel ${isExpanded ? "" : "history-collapsed"} ${mobileOpen ? "mobile-visible" : ""}`}>
         <div className="history-heading"><h2>{activePage === "search" ? "Search chats" : "Chat History"}</h2><button className="history-collapse-button" aria-label="Collapse sidebar" onClick={() => setIsExpanded(false)}><PanelLeftClose size={15} /></button><button className="mobile-close" aria-label="Close sidebar" onClick={() => setMobileOpen(false)}><X size={16} /></button></div>
-        {activePage === "search" ? <label className="chat-search"><Search size={14} /><input value={chatSearch} onChange={(event) => setChatSearch(event.target.value)} placeholder="Search chats" /></label> : <button className="new-chat" onClick={() => navigate("chat")}><span>＋</span>New Chat</button>}
-        <div className="history-list">{historyGroups.map((group) => {
-          const items = group.items.filter((item) => item.toLowerCase().includes(chatSearch.toLowerCase()));
-          if (!items.length) return null;
-          return <section key={group.label} className="history-group"><p>{group.label}</p>{items.map((item) => <button key={item} className={`history-item ${group.label === "TODAY" && item === "New chat" ? "current" : ""}`} onClick={() => navigate("chat")}>{item}</button>)}</section>;
-        })}</div>
+        {activePage === "search" ? <label className="chat-search"><Search size={14} /><input value={chatSearch} onChange={(event) => setChatSearch(event.target.value)} placeholder="Search chats" /></label> : <button className="new-chat" onClick={() => { newChat(); navigate("chat"); }}><span>＋</span>New Chat</button>}
+        <div className="history-list">
+          {conversation
+            .filter((c) => c.title.toLowerCase().includes(chatSearch.toLowerCase()))
+            .map((c) => <button key={c.id} className={`history-item ${c.id === activeId ? "current" : ""}`} onClick={() => { void openConversation(c.id); navigate("chat"); }}>{c.title}</button>)}
+        </div>
       </aside>
     </>}
   </>;

@@ -7,3 +7,4 @@ export interface McpServer { id: string; name: string; transport: string; status
 export interface McpTool { id: string; name: string; description: string | null; risk_level: string; enabled: boolean; requires_approval: boolean; input_schema: Record<string, unknown> }
 export interface ToolApproval { id: string; tool_name: string; arguments: Record<string, unknown>; status: string; expires_at: string }
 export interface Scope { project_id?: string; conversation_id?: string }
+export interface ToolExecution { id: string; tool_name: string; status: string; result_summary: string | null; error_message: string | null; started_at: string }
