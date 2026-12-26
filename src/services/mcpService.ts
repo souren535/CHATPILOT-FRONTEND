@@ -1,5 +1,5 @@
 import api from "../API/api"
-import type { ToolExecution } from "../../types/tool"
+import type { ToolExecution } from "../../types/api"
 export const getToolExecutionHistory = async (
     conversationId: string,
     limit = 50

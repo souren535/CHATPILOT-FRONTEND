@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getToolExecutionHistory } from '../../services/mcpService';
-import type { ToolExecution } from '../../../types/tool';
+import type { ToolExecution } from '../../../types/api';
  
 const statusStyles: Record<string, string> = {
   success: "bg-green-100 text-green-700",
