@@ -13,6 +13,8 @@ type AuthStore = {
 }
 
 export const useAuth = create<AuthStore>((set) => {
+    let restorePromise: Promise<void> | null = null
+
     const signedIn = (user: User) => {
         set({ user })
         void useChat.getState().loadConversations()
@@ -21,19 +23,22 @@ export const useAuth = create<AuthStore>((set) => {
     return {
         user: null,
         restoring: true,
-        restore: async () => {
-            try {
-                if (!localStorage.getItem(TOKEN_KEY)) return
+        restore: () => {
+            if (restorePromise) return restorePromise
+
+            restorePromise = (async () => {
                 try {
-                    signedIn(await authService.getMe())
+                    if (localStorage.getItem(TOKEN_KEY)) {
+                        signedIn(await authService.getMe())
+                    }
                 } catch (error) {
                     errorMessage(error)
+                } finally {
+                    set({ restoring: false })
                 }
-            } catch (e) {
-                errorMessage(e)
-            } finally {
-                set({ restoring: false })
-            }
+            })()
+
+            return restorePromise
         },
         login: async (email, password) => signedIn(await authService.login(email, password)),
         signup: async (name, email, password) => signedIn(await authService.signup(name, email, password)),

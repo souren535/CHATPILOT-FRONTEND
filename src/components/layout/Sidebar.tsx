@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { CircleHelp, FolderPlus, MessageCircle, PanelLeftClose, PanelLeftOpen, Plug, Search, Settings, X } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { CircleHelp, FolderPlus, MessageCircle, PanelLeftClose, PanelLeftOpen, Pencil, Plug, Search, Settings, X } from "lucide-react";
 import { useChat } from "../../../store/chatStore";
 
 interface SidebarProps {
@@ -15,10 +15,22 @@ const sidebarItems = [
 ];
 
 export default function Sidebar({ activePage, setActivePage }: SidebarProps) {
-  const { conversation, activeId, openConversation, newChat } = useChat();
+  const { conversation, conversationTitleOverrides, activeId, openConversation, newChat, rename } = useChat();
   const [isExpanded, setIsExpanded] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [chatSearch, setChatSearch] = useState("");
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState("");
+  const visibleConversations = conversation.map((item) => ({
+    id: item.id,
+    title: conversationTitleOverrides[item.id] ?? item.title,
+  }));
+  if (activeId && !visibleConversations.some((item) => item.id === activeId)) {
+    visibleConversations.unshift({
+      id: activeId,
+      title: conversationTitleOverrides[activeId] ?? "New chat",
+    });
+  }
   const showChatPanel = activePage === "chat" || activePage === "search";
 
   const navigate = (page: string) => {
@@ -30,6 +42,13 @@ export default function Sidebar({ activePage, setActivePage }: SidebarProps) {
     if (!showChatPanel) return;
     if (window.matchMedia("(max-width: 760px)").matches) setMobileOpen((open) => !open);
     else setIsExpanded((expanded) => !expanded);
+  };
+  const saveTitle = (event: FormEvent<HTMLFormElement>, id: string) => {
+    event.preventDefault();
+    if (!titleDraft.trim()) return;
+    void rename(id, titleDraft).then(() => {
+      setEditingId(null);
+    });
   };
 
   return <>
@@ -49,9 +68,17 @@ export default function Sidebar({ activePage, setActivePage }: SidebarProps) {
         <div className="history-heading"><h2>{activePage === "search" ? "Search chats" : "Chat History"}</h2><button className="history-collapse-button" aria-label="Collapse sidebar" onClick={() => setIsExpanded(false)}><PanelLeftClose size={15} /></button><button className="mobile-close" aria-label="Close sidebar" onClick={() => setMobileOpen(false)}><X size={16} /></button></div>
         {activePage === "search" ? <label className="chat-search"><Search size={14} /><input value={chatSearch} onChange={(event) => setChatSearch(event.target.value)} placeholder="Search chats" /></label> : <button className="new-chat" onClick={() => { newChat(); navigate("chat"); }}><span>＋</span>New Chat</button>}
         <div className="history-list">
-          {conversation
+          {visibleConversations
             .filter((c) => c.title.toLowerCase().includes(chatSearch.toLowerCase()))
-            .map((c) => <button key={c.id} className={`history-item ${c.id === activeId ? "current" : ""}`} onClick={() => { void openConversation(c.id); navigate("chat"); }}>{c.title}</button>)}
+            .map((c) => <div key={c.id} className={`history-row ${c.id === activeId ? "current" : ""}`}>
+              {editingId === c.id ? <form className="history-rename-form" onSubmit={(event) => saveTitle(event, c.id)}>
+                <input autoFocus aria-label="Conversation name" value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Escape") setEditingId(null); }} />
+                <button type="submit">Save</button>
+              </form> : <>
+                <button className="history-item" onClick={() => { void openConversation(c.id); navigate("chat"); }}>{c.title}</button>
+                <button className="history-edit" aria-label={`Rename ${c.title}`} title="Rename conversation" onClick={() => { setTitleDraft(c.title); setEditingId(c.id); }}><Pencil size={13} /></button>
+              </>}
+            </div>)}
         </div>
       </aside>
     </>}

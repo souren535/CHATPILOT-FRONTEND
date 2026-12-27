@@ -33,9 +33,15 @@ button { cursor: pointer; font: inherit; }
 .history-list { overflow-y: auto; margin-top: 14px; scrollbar-width: thin; scrollbar-color: #e7e3ef transparent; }
 .history-group { margin-bottom: 15px; }
 .history-group > p { margin: 0 0 5px; color: #8c8b94; font-size: 9px; font-weight: 500; letter-spacing: .025em; }
-.history-item { width: 100%; height: 32px; padding: 0 8px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border: 0; border-radius: 8px; color: #27272c; background: transparent; font-size: 11px; }
-.history-item:hover { background: #f7f5fb; }
-.history-item.current { background: #f6f5f9; }
+.history-row { position: relative; height: 32px; display: flex; align-items: center; border-radius: 8px; }
+.history-row:hover, .history-row.current { background: #f6f5f9; }
+.history-item { min-width: 0; height: 32px; flex: 1; padding: 0 8px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; border: 0; border-radius: 8px; color: #27272c; background: transparent; font-size: 11px; }
+.history-edit { width: 28px; height: 28px; flex: 0 0 28px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px; color: #77727f; background: transparent; opacity: .65; }
+.history-row:hover .history-edit, .history-edit:focus-visible { opacity: 1; }
+.history-edit:hover { background: #ebe8f1; }
+.history-rename-form { width: 100%; display: flex; align-items: center; gap: 4px; padding: 2px; }
+.history-rename-form input { min-width: 0; height: 27px; flex: 1; padding: 0 6px; border: 1px solid #9b7af1; border-radius: 6px; outline: 0; color: #27272c; background: white; font: inherit; font-size: 10px; }
+.history-rename-form button { height: 27px; padding: 0 7px; border: 0; border-radius: 6px; color: white; background: #8050f4; font-size: 10px; }
 .workspace { min-width: 0; flex: 1; display: flex; flex-direction: column; }
 .workspace-header { height: 48px; flex: 0 0 48px; padding: 0 18px; display: flex; align-items: center; justify-content: space-between; }
 .header-left, .header-actions { display: flex; align-items: center; gap: 11px; }
@@ -214,3 +220,15 @@ button { cursor: pointer; font: inherit; }
   .project-breadcrumb { padding: 0 15px; }
   .project-context-column { grid-template-columns: minmax(0, 1fr); }
 }
+
+.markdown { line-height: 1.7; overflow-wrap: anywhere; }
+.markdown > * + * { margin-top: 0.75rem; }
+.markdown h1, .markdown h2, .markdown h3 { font-weight: 600; font-size: 1.05rem; color: #0f172a; }
+.markdown ul { list-style: disc; padding-left: 1.25rem; }
+.markdown ol { list-style: decimal; padding-left: 1.25rem; }
+.markdown code { background: #f1f5f9; border-radius: 4px; padding: 0.1rem 0.3rem; font-size: 0.9em; }
+.markdown pre { background: #0f172a; color: #e2e8f0; border-radius: 8px; padding: 0.75rem; overflow-x: auto; }
+.markdown pre code { background: none; padding: 0; }
+.markdown table { display: block; overflow-x: auto; border-collapse: collapse; }
+.markdown th, .markdown td { border: 1px solid #e2e8f0; padding: 0.35rem 0.6rem; }
+.markdown hr { border-color: #e2e8f0; }
