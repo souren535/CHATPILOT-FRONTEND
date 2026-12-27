@@ -3,10 +3,12 @@ import { errorMessage } from "../src/API/api"
 import type { Conversation } from "../types/api"
 import { createConversation, listConversations, listMessages, renameConversation as renameConversationRequest } from "../src/services/conversationService"
 import { streamChat } from "../src/services/chatService"
-import { analyzeVideo, uploadDocument, uploadImage } from "../src/services/uploadService"
+import { analyzeVideo, deleteDocument, uploadDocument, uploadImage } from "../src/services/uploadService"
 
-export type ChatLine = { id: string, role: string, content: string }
-type ProjectRef = {id: string, name: string}
+
+export type ChatLine = { id: string, role: string, content: string, files?: string[] }
+export type Attachment = { key: string, name: string, uploading: boolean, documentId?: string, isImage?: boolean, video?: File }
+type ProjectRef = { id: string, name: string }
 
 type ChatStore = {
     conversation: Conversation[]
@@ -17,17 +19,18 @@ type ChatStore = {
     status: string | null
     error: string | null
     project: ProjectRef | null
-    images: {id: string, name: string}[]
+    files: Attachment[]
     loadConversations: () => Promise<void>
     openConversation: (id: string) => Promise<void>
     newChat: () => void
-    attach: (file: File, question?: string) => Promise<void>
+    attach: (file: File) => Promise<void>
     rename: (id: string, title: string) => Promise<void>
     send: (content: string) => Promise<void>
     addProjectFile: (file: File) => Promise<void>
+    removeFile: (key: string) => void
 }
 
-const line = (role: string, content: string): ChatLine => ({id: crypto.randomUUID(), role, content})
+const line = (role: string, content: string): ChatLine => ({ id: crypto.randomUUID(), role, content })
 
 export const useChat = create<ChatStore>((set, get) => ({
     conversation: [],
@@ -36,9 +39,9 @@ export const useChat = create<ChatStore>((set, get) => ({
     messages: [],
     sending: false,
     error: null,
-    status:null,
-    project:null,
-    images:[],
+    status: null,
+    project: null,
+    files: [],
 
     loadConversations: async () => {
         try {
@@ -74,47 +77,56 @@ export const useChat = create<ChatStore>((set, get) => ({
         }
     },
 
-    attach: async (file, question) => {
+    attach: async (file) => {
         if (get().sending) return
-        set({sending: true, error: null, status: `Uploading ${file.name}...`})
-        try{
+        const key = crypto.randomUUID()
+        if (file.type.startsWith("video/")) {
+            set((s) => ({ error: null, files: [...s.files.filter((f) => !f.video), { key, name: file.name, uploading: false, video: file }] }))
+            return
+        }
+        const isImage = file.type.startsWith("image/")
+        set((s) => ({ sending: true, error: null, files: [...s.files, { key, name: file.name, uploading: true, isImage }] }))
+
+        try {
             let id = get().activeId
 
-            if(!id) {
+            if (!id) {
                 const conversation = await createConversation(file.name.slice(0, 60), get().project?.id)
                 id = conversation.id
-                set({activeId:id})
+                set({ activeId: id })
             }
-            const scope = {conversation_id: id}
-            if(file.type.startsWith("image/")) {
-                const image = await uploadImage(file, scope)
-                set((s) => ({images: [...s.images, {id: image.document_id, name: file.name}] }))
-            }else if (file.type.startsWith("video/")) {
-                const ask = question || "Summarize this video."
-                const {answer} = await analyzeVideo(file, ask, scope)
-                set((s)=> ({messages: [...s.messages, line("user", `${file.name}: $A{ask}`), line("assistant", answer)] }))
-            }else{
-                await uploadDocument(file, scope)
-                set((s)=> ({messages: [...s.messages, line("assistant", `${file.name} is ready. Ask me about it.`)]}))
-            }
-        }catch(error){
-            set({error: errorMessage(error)})
-        }finally{
-            set({sending: false, status: null})
+            const scope = { conversation_id: id }
+            const documentId = isImage ? (await uploadImage(file, scope)).document_id : await uploadDocument(file, scope)
+            set((s) => ({ files: s.files.map((f) => f.key === key ? { ...f, uploading: false, documentId } : f) }))
+        } catch (error) {
+            set((s) => ({ error: errorMessage(error), files: s.files.filter((f) => f.key !== key) }))
+        } finally {
+            set({ sending: false })
             await get().loadConversations()
+        }
+    },
+
+    removeFile: async (key) => {
+        const file = get().files.find((f) => f.key === key)
+        if (!file || file.uploading) return
+        set((s) => ({ error: null, files: s.files.filter((f) => f.key !== key) }))
+        try {
+            if (file.documentId) await deleteDocument(file.documentId)
+        } catch (e) {
+            set((s) => ({ error: errorMessage(e), files: [...s.files, file] }))
         }
     },
     addProjectFile: async (file) => {
         const project = get().project
         if (!project || get().sending) return
-        set({sending:true, error:null, status: `Adding ${file.name} to ${project.name}...`})
+        set({ sending: true, error: null, status: `Adding ${file.name} to ${project.name}...` })
         try {
-            await uploadDocument(file, {project_id:project.id})
-            set({status: `${file.name} added to project files.`})
-        }catch (e) {
-            set({error: errorMessage(e), status: null})
-        }finally{
-            set({sending: false})
+            await uploadDocument(file, { project_id: project.id })
+            set({ status: `${file.name} added to project files.` })
+        } catch (e) {
+            set({ error: errorMessage(e), status: null })
+        } finally {
+            set({ sending: false })
         }
     },
 
@@ -136,19 +148,30 @@ export const useChat = create<ChatStore>((set, get) => ({
     send: async (content) => {
         const text = content.trim()
         if (get().sending || !text) return
-        const { activeId } = get()
+        const { activeId, project, files } = get()
+        const imageIds = files.flatMap((f) => f.isImage && f.documentId ? [f.documentId] : [])
+        const video = files.find((f) => f.video)?.video
         const suggestedTitle = text.slice(0, 60)
         const replyId = crypto.randomUUID()
         let titleUpdate: Promise<void> | undefined
         set((s) => ({
             sending: true,
             error: null,
-            messages: [...s.messages, { id: crypto.randomUUID(), role: "user", content: text }, { id: replyId, role: "assistant", content: "" }],
+            files: [],
+            messages: [...s.messages, { ...line("user", text), files: files.map((f) => f.name) }, { id: replyId, role: "assistant", content: "" }],
 
         }))
         try {
 
-            await streamChat({ content: text, conversation_id: activeId ?? undefined }, {
+            if (video) {
+                const id = activeId ?? (await createConversation(suggestedTitle, project?.id)).id
+                set({ activeId: id })
+                const { answer } = await analyzeVideo(video, text, { conversation_id: id })
+                set((s) => ({ messages: s.messages.map((m) => m.id === replyId ? { ...m, content: answer } : m) }))
+                return 
+            }
+
+            await streamChat({ content: text, conversation_id: activeId ?? undefined, project_id: project?.id, image_document_ids: imageIds }, {
                 onStart: (id) => {
                     set((s) => ({
                         activeId: id,
@@ -187,6 +210,7 @@ export const useChat = create<ChatStore>((set, get) => ({
 
             set((s) => ({
                 error: errorMessage(error),
+                ...(video ? { files } : {}),
                 messages: s.messages.filter((message) => message.id !== replyId || message.content.length > 0),
             }))
         } finally {
