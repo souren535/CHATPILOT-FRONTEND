@@ -5,10 +5,11 @@ type ChatBody = {
     conversation_id?: string;
     project_id?: string;
     image_document_ids?: string[];
+    edit_message_id?: string;
 };
 
 type ChatHandlers = {
-    onStart: (conversationId: string) => void;
+    onStart: (conversationId: string, userMessageId: string) => void;
     onToken: (text: string) => void;
 };
 
@@ -37,7 +38,7 @@ export async function streamChat(
             const json = raw.match(/^data: (.*)$/m)?.[1]
             if(!event || !json) continue
             const data = JSON.parse(json)
-            if (event === "start") onStart(data.conversation_id)
+            if (event === "start") onStart(data.conversation_id, data.user_message_id)
             if(event === "token") onToken(data.content)
             if(event === "done") finished = true
             if(event === "error") throw new Error(data.message)

@@ -6,7 +6,7 @@ import { streamChat } from "../src/services/chatService"
 import { analyzeVideo, deleteDocument, uploadDocument, uploadImage } from "../src/services/uploadService"
 
 
-export type ChatLine = { id: string, role: string, content: string, files?: string[] }
+export type ChatLine = { id: string, role: string, content: string, files?: string[], imageIds?: string[], saved?: boolean }
 export type Attachment = { key: string, name: string, uploading: boolean, documentId?: string, isImage?: boolean, video?: File }
 type ProjectRef = { id: string, name: string }
 
@@ -28,9 +28,12 @@ type ChatStore = {
     send: (content: string) => Promise<void>
     addProjectFile: (file: File) => Promise<void>
     removeFile: (key: string) => void
+    editMessage: (id: string, content: string) => Promise<void>
 }
 
 const line = (role: string, content: string): ChatLine => ({ id: crypto.randomUUID(), role, content })
+const uplaods = new Map<string, AbortController>()
+const cancelUploads = () => uplaods.forEach((c)=> c.abort())
 
 export const useChat = create<ChatStore>((set, get) => ({
     conversation: [],
@@ -42,6 +45,7 @@ export const useChat = create<ChatStore>((set, get) => ({
     status: null,
     project: null,
     files: [],
+    
 
     loadConversations: async () => {
         try {
@@ -60,11 +64,12 @@ export const useChat = create<ChatStore>((set, get) => ({
     openConversation: async (id) => {
         // Keep the active thread stable while stream callbacks are updating it.
         if (get().sending) return
-        set({ activeId: id, messages: [], error: null })
+        cancelUploads()
+        set({ activeId: id, messages: [], files: [], error: null })
         try {
             const messages = await listMessages(id)
             // Ignore stale responses if the user opened another conversation meanwhile.
-            if (get().activeId === id) set({ messages })
+            if (get().activeId === id) set({ messages: messages.map((m)=> ({...m, saved: true})) })
         } catch (error) {
             if (get().activeId === id) set({ error: errorMessage(error) })
         }
@@ -73,19 +78,23 @@ export const useChat = create<ChatStore>((set, get) => ({
     newChat: () => {
 
         if (!get().sending) {
-            set({ activeId: null, messages: [], error: null })
+            cancelUploads()
+            set({ activeId: null, messages: [], files: [], error: null })
         }
     },
 
     attach: async (file) => {
-        if (get().sending) return
+        if (get().sending || get().files.some((f)=> f.uploading)) return
         const key = crypto.randomUUID()
         if (file.type.startsWith("video/")) {
             set((s) => ({ error: null, files: [...s.files.filter((f) => !f.video), { key, name: file.name, uploading: false, video: file }] }))
             return
         }
         const isImage = file.type.startsWith("image/")
-        set((s) => ({ sending: true, error: null, files: [...s.files, { key, name: file.name, uploading: true, isImage }] }))
+        const controller = new AbortController()
+        const {signal} = controller
+        uplaods.set(key, controller)
+        set((s) => ({ error: null, files: [...s.files, { key, name: file.name, uploading: true, isImage }] }))
 
         try {
             let id = get().activeId
@@ -96,20 +105,28 @@ export const useChat = create<ChatStore>((set, get) => ({
                 set({ activeId: id })
             }
             const scope = { conversation_id: id }
-            const documentId = isImage ? (await uploadImage(file, scope)).document_id : await uploadDocument(file, scope)
+            const documentId = isImage ? (await uploadImage(file, scope)).id : await uploadDocument(file, scope, signal)
+            if (signal.aborted){
+                await deleteDocument(documentId)
+                return
+            }
             set((s) => ({ files: s.files.map((f) => f.key === key ? { ...f, uploading: false, documentId } : f) }))
         } catch (error) {
-            set((s) => ({ error: errorMessage(error), files: s.files.filter((f) => f.key !== key) }))
+            if (!signal.aborted) set((s) => ({ error: errorMessage(error), files: s.files.filter((f) => f.key !== key) }))
         } finally {
-            set({ sending: false })
+            uplaods.delete(key)
             await get().loadConversations()
         }
     },
 
     removeFile: async (key) => {
         const file = get().files.find((f) => f.key === key)
-        if (!file || file.uploading) return
+        if (!file) return
         set((s) => ({ error: null, files: s.files.filter((f) => f.key !== key) }))
+        if(file.uploading) {
+            uplaods.get(key)?.abort()
+            return
+        }
         try {
             if (file.documentId) await deleteDocument(file.documentId)
         } catch (e) {
@@ -146,19 +163,25 @@ export const useChat = create<ChatStore>((set, get) => ({
         }
     },
     send: async (content) => {
-        const text = content.trim()
-        if (get().sending || !text) return
-        const { activeId, project, files } = get()
+        const { files } = get()
+        const typed = content.trim()
+        if (get().sending || (!typed && !files.length) || files.some((f) => f.uploading)) return
+        const text = typed || (files.some((f) => f.video)
+            ? "Summarize this video."
+            : `I've attached ${files.map((f) => f.name).join(", ")}.`)
+        const { activeId, project } = get()
+
         const imageIds = files.flatMap((f) => f.isImage && f.documentId ? [f.documentId] : [])
         const video = files.find((f) => f.video)?.video
         const suggestedTitle = text.slice(0, 60)
         const replyId = crypto.randomUUID()
+        const userLine: ChatLine = {...line("user", text), files: files.map((f)=> f.name), imageIds}
         let titleUpdate: Promise<void> | undefined
         set((s) => ({
             sending: true,
             error: null,
             files: [],
-            messages: [...s.messages, { ...line("user", text), files: files.map((f) => f.name) }, { id: replyId, role: "assistant", content: "" }],
+            messages: [...s.messages, userLine, { id: replyId, role: "assistant", content: "" }],
 
         }))
         try {
@@ -172,8 +195,9 @@ export const useChat = create<ChatStore>((set, get) => ({
             }
 
             await streamChat({ content: text, conversation_id: activeId ?? undefined, project_id: project?.id, image_document_ids: imageIds }, {
-                onStart: (id) => {
+                onStart: (id, userMessageId) => {
                     set((s) => ({
+                        messages: s.messages.map((m) => m.id === userLine.id ? { ...m, id: userMessageId, saved: true } : m),
                         activeId: id,
                         ...(activeId ? {} : {
                             conversationTitleOverrides: {
@@ -219,6 +243,35 @@ export const useChat = create<ChatStore>((set, get) => ({
             await get().loadConversations()
         }
     },
+    editMessage: async (id, content) => {
+        const text = content.trim()
+        const {activeId, project, messages, sending} = get()
+        const index = messages.findIndex((m)=> m.id === id)
+        if (sending || !text || !activeId || index < 0) return
+
+        const edited = {...messages[index], content:text}
+        const reply = line("assistant", "")
+
+        set({sending: true, error: null, messages: [...messages.slice(0, index), edited, reply]})
+
+        try {
+            await streamChat(
+                {content:text, conversation_id: activeId, edit_message_id:id, project_id: project?.id, image_document_ids: edited.imageIds ?? []},
+                {
+                    onStart: () => {},
+                    onToken: (token) => set((s) => ({
+                        messages: s.messages.map((m) => m.id === reply.id ? { ...m, content: m.content + token } : m),
+                    })),
+                },
+            )
+        } catch (error) {
+            const saved = await listMessages(activeId).catch(()=> null) 
+            set({ error: errorMessage(error), messages: saved ? saved.map((m)=> ({...m, saved: true})): messages })
+        } finally {
+            set({ sending: false })
+            await get().loadConversations()
+        }
+    }
 
 }))
 

@@ -10,11 +10,11 @@ function toFrom(file: File, fields: Record<string, string | undefined>) {
     return form;
 }
 
-export async function uploadDocument(file: File, scope: Scope,) {
+export async function uploadDocument(file: File, scope: Scope, signal?: AbortSignal) {
 
     const { data } = await api.post<{ id: string }>("/uploads/documents", toFrom(file, scope))
     try {
-
+        signal?.throwIfAborted()
         await api.post(`/uploads/documents/${data.id}/process`);
         await api.post(`/uploads/documents/${data.id}/embed`);
     } catch (e) {
@@ -25,7 +25,7 @@ export async function uploadDocument(file: File, scope: Scope,) {
 }
 
 export const uploadImage = async (file: File, scope: Scope) => (
-    await api.post<{ document_id: string }>("/uploads/images/analyze", toFrom(file, scope))
+    await api.post<{ id: string }>("/uploads/images/", toFrom(file, scope))
 ).data
 
 export const analyzeVideo = async (file: File, question: string, scope: Scope) => (

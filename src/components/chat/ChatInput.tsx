@@ -28,7 +28,7 @@ export default function ChatInput({ prompt, setPrompt, submit, model, setModel, 
               f.uploading && <span className="animate-pulse text-slate-400">Uploading...</span>
             }
             {
-              !f.uploading && <button type="button" className="text-slate-400 hover:text-red-600" aria-label={`Remove ${f.name}`} onClick={()=> void removeFile(f.key)}><X size={14}/></button>
+              <button type="button" className="text-slate-400 hover:text-red-600" aria-label={`Remove ${f.name}`} onClick={()=> void removeFile(f.key)}><X size={14}/></button>
             }
           </div>
         </div>

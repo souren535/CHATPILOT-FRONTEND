@@ -13,7 +13,7 @@ function App() {
   const [model, setModel] = useState("LUMIQ 1.0");
   const restore = useAuth((state) => state.restore);
   const user = useAuth((state) => state.user);
-  const { messages, sending, error, send, attach } = useChat();
+  const { messages, sending, error, send, attach, files } = useChat();
 
 
   useEffect(()=> {
@@ -22,7 +22,7 @@ function App() {
 
   const submit = () => {
     // Keep a guest's draft, but don't start a conversation until auth succeeds.
-    if (!prompt.trim() || !user || sending) return;
+    if (!prompt.trim() || !user || sending || files.some((f) => f.uploading)) return;
     void send(prompt.trim());
     setPrompt("");
   };
