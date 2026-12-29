@@ -22,7 +22,7 @@ type ChatStore = {
     files: Attachment[]
     loadConversations: () => Promise<void>
     openConversation: (id: string) => Promise<void>
-    newChat: () => void
+    newChat: (project?: ProjectRef) => void
     attach: (file: File) => Promise<void>
     rename: (id: string, title: string) => Promise<void>
     send: (content: string) => Promise<void>
@@ -65,7 +65,10 @@ export const useChat = create<ChatStore>((set, get) => ({
         // Keep the active thread stable while stream callbacks are updating it.
         if (get().sending) return
         cancelUploads()
-        set({ activeId: id, messages: [], files: [], error: null })
+        const projectId = get().conversation.find((c) => c.id === id)?.project_id
+        const currentProject = get().project
+        const project = projectId ? (currentProject?.id === projectId ? currentProject : { id: projectId, name: "Project" }) : null
+        set({ activeId: id, messages: [], files: [], error: null, project })
         try {
             const messages = await listMessages(id)
             // Ignore stale responses if the user opened another conversation meanwhile.
@@ -75,11 +78,11 @@ export const useChat = create<ChatStore>((set, get) => ({
         }
     },
 
-    newChat: () => {
+    newChat: (project) => {
 
         if (!get().sending) {
             cancelUploads()
-            set({ activeId: null, messages: [], files: [], error: null })
+            set({ activeId: null, messages: [], files: [], error: null, project: project ?? null })
         }
     },
 
@@ -274,4 +277,13 @@ export const useChat = create<ChatStore>((set, get) => ({
     }
 
 }))
+
+export const CHAT_KEY = "chatpilot_chat"
+
+// Remember the open chat whenever it changes
+useChat.subscribe((state, previous) => {
+    if (state.activeId === previous.activeId) return
+    if (state.activeId) localStorage.setItem(CHAT_KEY, state.activeId)
+    else localStorage.removeItem(CHAT_KEY)
+})
 

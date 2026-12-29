@@ -14,7 +14,9 @@ api.interceptors.request.use((config)=> {
 })
 
 export function logoutAndReload(){
+    localStorage.removeItem("chatpilot_chat")
     localStorage.removeItem(TOKEN_KEY)
+    
     window.location.reload()
 }
 
@@ -49,8 +51,8 @@ export function errorMessage(error: unknown): string {
         }
         if (error.response.status === 404) {
             const path = error.config?.url?.split("?")[0]
-            if (path?.endsWith("/user/me")) {
-                return "Sign-in succeeded, but we couldn't load your profile. Check that the backend provides GET /user/me."
+            if (path?.endsWith("/users/me")) {
+                return "Sign-in succeeded, but we couldn't load your profile. Check that the backend provides GET /users/me."
             }
             if (path?.endsWith("/auth/login")) {
                 return "The backend couldn't find POST /auth/login. Check the API URL and server routes."

@@ -12,6 +12,7 @@ interface ChatInputProps {
 
 export default function ChatInput({ prompt, setPrompt, submit, model, setModel, onAttach }: ChatInputProps) {
   const files = useChat((s) => s.files)
+  const sending = useChat((s) => s.sending)
   const uploading = files.some((f) => f.uploading);
   const removeFile = useChat((s)=> s.removeFile);
 
@@ -41,7 +42,7 @@ export default function ChatInput({ prompt, setPrompt, submit, model, setModel, 
         <Paperclip size={16} />
         <input type="file" hidden accept=".pdf,.docx,.txt,.md,image/jpeg,image/png,image/webp,video/mp4,video/webm,video/quicktime"
           onChange={(e) => { const file = e.target.files?.[0]; if (file) onAttach?.(file); e.target.value = ""; }} />
-      </label><button onClick={submit} disabled={uploading} aria-label="Send message" className="flex h-8 w-8 disabled:opacity-40 items-center justify-center rounded-xl bg-violet-600 text-white shadow-md shadow-violet-200 transition hover:bg-violet-700"><ArrowUp size={17} /></button></div>
+      </label><button onClick={submit} disabled={uploading || sending} aria-label={sending ? "Sending message" : "Send message"} className="flex h-8 w-8 disabled:opacity-60 items-center justify-center rounded-xl bg-violet-600 text-white shadow-md shadow-violet-200 transition hover:bg-violet-700">{sending ? <Loader2 size={16} className="animate-spin" /> : <ArrowUp size={17} />}</button></div>
     </div>
   </div>;
 }

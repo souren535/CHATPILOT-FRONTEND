@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from "react";
-import { Bell, Check, ChevronDown, CircleUserRound, LogOut, UserRound } from "lucide-react";
+import { Bell, Check, ChevronDown, CircleUserRound, LogOut, PanelLeftClose, PanelLeftOpen, UserRound } from "lucide-react";
 import { errorMessage } from "../../API/api";
 import { useAuth } from "../../../store/authStore";
 
 type AuthMode = "login" | "signup" | null;
 
-export default function Header() {
+export default function Header({ sidebarOpen, onToggleSidebar }: { sidebarOpen: boolean; onToggleSidebar: () => void }) {
   const user = useAuth((state) => state.user);
   const restoring = useAuth((state) => state.restoring);
   const login = useAuth((state) => state.login);
@@ -46,6 +46,7 @@ export default function Header() {
 
   return <header className="workspace-header">
     <div className="header-left">
+      <button className="sidebar-toggle" aria-label={sidebarOpen ? "Hide sidebar" : "Show sidebar"} title={sidebarOpen ? "Hide sidebar" : "Show sidebar"} onClick={onToggleSidebar}>{sidebarOpen ? <PanelLeftClose size={17} /> : <PanelLeftOpen size={17} />}</button>
       <div className="model-menu-wrap">
         <button className="model-heading" aria-expanded={modelOpen} onClick={() => { setModelOpen((open) => !open); setProfileOpen(false); }}>
           {model}<ChevronDown size={14} className={`model-chevron ${modelOpen ? "open" : ""}`} />
